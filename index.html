@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en" class="antialiased">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Markdown Viewer</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- Icons (Phosphor) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- Sanitizer -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+
+    <!-- Syntax Highlighting (Default Light Theme) -->
+    <link id="hljs-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            900: '#0c4a6e',
+                        },
+                        dark: {
+                            bg: '#0f172a',
+                            paper: '#1e293b',
+                            border: '#334155'
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out',
+                        'slide-up': 'slideUp 0.5s ease-out',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'blob': 'blob 7s infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        blob: {
+                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(30px, -50px) scale(1.1)' },
+                            '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
+                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Smooth theme transition */
+        body, .paper-shadow, .ambient-glow {
+            transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .animation-delay-2000 {
+            animation-delay: 2s;
+        }
+        .animation-delay-4000 {
+            animation-delay: 4s;
+        }
+
+        /* Loader */
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #0ea5e9;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Typography overrides for dark mode */
+        .dark .prose {
+            color: #e2e8f0;
+        }
+        .dark .prose h1, .dark .prose h2, .dark .prose h3, .dark .prose h4 {
+            color: #f8fafc;
+        }
+        .dark .prose strong {
+            color: #f1f5f9;
+        }
+        .dark .prose a {
+            color: #38bdf8;
+        }
+        .dark .prose code {
+            color: #e2e8f0;
+            background-color: #334155;
+        }
+        .dark .prose blockquote {
+            border-left-color: #38bdf8;
+            color: #94a3b8;
+        }
+        /* Style fixes for lists */
+        .prose ul > li::marker {
+            color: #94a3b8;
+        }
+        .dark .prose ul > li::marker {
+            color: #64748b;
+        }
+        
+        /* Drag Overlay */
+        #drag-overlay {
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-dark-bg text-slate-800 min-h-screen flex flex-col transition-colors duration-300 overflow-x-hidden relative">
+
+    <!-- Ambient Background Layer -->
+    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <!-- Top Left Blob -->
+        <div class="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-brand-500/20 dark:bg-brand-500/10 rounded-full blur-3xl opacity-50 animate-blob mix-blend-multiply dark:mix-blend-normal"></div>
+        <!-- Bottom Right Blob -->
+        <div class="absolute bottom-0 right-0 translate-x-1/3 translate-y-1/3 w-96 h-96 bg-purple-500/20 dark:bg-purple-500/10 rounded-full blur-3xl opacity-50 animate-blob animation-delay-2000 mix-blend-multiply dark:mix-blend-normal"></div>
+        <!-- Center/Random Blob -->
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-indigo-500/20 dark:bg-indigo-500/10 rounded-full blur-3xl opacity-50 animate-blob animation-delay-4000 mix-blend-multiply dark:mix-blend-normal"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="fixed top-0 w-full z-40 bg-white/70 dark:bg-dark-bg/70 backdrop-blur-xl border-b border-white/20 dark:border-white/10 transition-colors duration-300">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/30">
+                    <i class="ph ph-markdown-logo text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg tracking-tight dark:text-white">Lumina</h1>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <span id="file-name-display" class="hidden md:block text-sm font-medium text-gray-500 dark:text-gray-400 truncate max-w-[200px]"></span>
+                
+                <label for="file-upload" class="cursor-pointer group flex items-center gap-2 px-4 py-2 rounded-full bg-brand-50 dark:bg-slate-800 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-slate-700 transition-all text-sm font-medium border border-transparent hover:border-brand-200 dark:hover:border-slate-600">
+                    <i class="ph ph-upload-simple text-lg"></i>
+                    <span>Upload MD</span>
+                    <input id="file-upload" type="file" accept=".md,.markdown,.txt" class="hidden">
+                </label>
+
+                <button id="theme-toggle" class="p-2 rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    <i class="ph ph-moon text-xl dark:hidden"></i>
+                    <i class="ph ph-sun text-xl hidden dark:block"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow pt-24 pb-12 px-4 sm:px-6 relative z-10">
+        
+        <!-- Empty State / Upload Zone -->
+        <div id="empty-state" class="max-w-2xl mx-auto mt-20 text-center animate-fade-in">
+            <div 
+                id="drop-zone"
+                class="relative group border-2 border-dashed border-gray-300 dark:border-slate-700 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm rounded-3xl p-12 transition-all duration-300 hover:border-brand-500 dark:hover:border-brand-400 hover:bg-white/80 dark:hover:bg-slate-800/80 cursor-pointer shadow-lg dark:shadow-none"
+            >
+                <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <div class="absolute w-full h-full bg-gradient-to-br from-brand-500/5 to-purple-500/5 rounded-3xl"></div>
+                </div>
+
+                <div class="relative z-10 flex flex-col items-center gap-4">
+                    <div class="w-20 h-20 rounded-2xl bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500 flex items-center justify-center mb-2 group-hover:scale-110 group-hover:text-brand-500 transition-all duration-300 shadow-sm">
+                        <i class="ph ph-file-text text-4xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800 dark:text-white">Drop your Markdown file here</h2>
+                    <p class="text-gray-500 dark:text-gray-400 max-w-sm">
+                        Or click the upload button above. We support .md and .txt files.
+                        <br><span class="text-xs mt-2 block text-gray-400">Everything is processed locally in your browser.</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Document Viewer -->
+        <div id="viewer-container" class="hidden max-w-4xl mx-auto animate-slide-up">
+            <article class="paper-shadow relative bg-white dark:bg-dark-paper min-h-[80vh] rounded-xl shadow-xl shadow-gray-200/50 dark:shadow-black/30 border border-gray-100 dark:border-dark-border p-8 md:p-16 overflow-hidden">
+                <!-- Decorative top gradient -->
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-brand-500 via-purple-500 to-pink-500"></div>
+                
+                <!-- Content -->
+                <div id="markdown-content" class="prose prose-lg prose-slate dark:prose-invert max-w-none">
+                    <!-- Rendered Markdown will go here -->
+                </div>
+            </article>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-6 text-center text-sm text-gray-400 dark:text-gray-600">
+        <p>Lumina Viewer &copy; 2025</p>
+    </footer>
+
+    <!-- Full Screen Drag Overlay -->
+    <div id="drag-overlay" class="fixed inset-0 bg-brand-500/10 z-50 hidden flex flex-col items-center justify-center border-8 border-brand-500/30">
+        <i class="ph ph-download-simple text-6xl text-brand-600 mb-4 animate-bounce"></i>
+        <h2 class="text-3xl font-bold text-brand-700">Drop file to render</h2>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 transform translate-y-20 opacity-0 transition-all duration-300 z-50 bg-gray-800 dark:bg-white text-white dark:text-gray-900 px-6 py-3 rounded-lg shadow-xl flex items-center gap-3">
+        <i id="toast-icon" class="ph ph-check-circle text-xl text-green-400 dark:text-green-600"></i>
+        <span id="toast-message" class="font-medium">Notification</span>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const markedOptions = {
+            breaks: true,
+            gfm: true,
+            headerIds: true,
+            mangle: false
+        };
+
+        // --- DOM Elements ---
+        const fileInput = document.getElementById('file-upload');
+        const dropZone = document.getElementById('drop-zone');
+        const dragOverlay = document.getElementById('drag-overlay');
+        const emptyState = document.getElementById('empty-state');
+        const viewerContainer = document.getElementById('viewer-container');
+        const markdownContent = document.getElementById('markdown-content');
+        const fileNameDisplay = document.getElementById('file-name-display');
+        const themeToggle = document.getElementById('theme-toggle');
+        const htmlElement = document.documentElement;
+        const hljsLink = document.getElementById('hljs-theme');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toast-message');
+
+        // --- Theme Management ---
+        const lightTheme = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css';
+        const darkTheme = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark-dimmed.min.css';
+
+        function setTheme(isDark) {
+            if (isDark) {
+                htmlElement.classList.add('dark');
+                hljsLink.href = darkTheme;
+                localStorage.setItem('theme', 'dark');
+            } else {
+                htmlElement.classList.remove('dark');
+                hljsLink.href = lightTheme;
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+        // Initialize Theme
+        const savedTheme = localStorage.getItem('theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        
+        if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+            setTheme(true);
+        } else {
+            setTheme(false);
+        }
+
+        themeToggle.addEventListener('click', () => {
+            const isDark = htmlElement.classList.contains('dark');
+            setTheme(!isDark);
+        });
+
+        // --- File Handling ---
+
+        function handleFile(file) {
+            if (!file) return;
+
+            if (!file.name.match(/\.(md|markdown|txt)$/i)) {
+                showToast('Please upload a valid Markdown file (.md)', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            
+            reader.onload = (e) => {
+                const text = e.target.result;
+                renderMarkdown(text);
+                fileNameDisplay.textContent = file.name;
+                
+                // Switch view
+                emptyState.classList.add('hidden');
+                viewerContainer.classList.remove('hidden');
+                showToast('File rendered successfully!', 'success');
+            };
+
+            reader.onerror = () => {
+                showToast('Error reading file', 'error');
+            };
+
+            reader.readAsText(file);
+        }
+
+        function renderMarkdown(text) {
+            // Parse Markdown
+            const rawHtml = marked.parse(text, markedOptions);
+            
+            // Sanitize
+            const cleanHtml = DOMPurify.sanitize(rawHtml);
+            
+            // Inject
+            markdownContent.innerHTML = cleanHtml;
+
+            // Highlight Code
+            document.querySelectorAll('pre code').forEach((block) => {
+                hljs.highlightElement(block);
+            });
+            
+            // Make links open in new tab
+            markdownContent.querySelectorAll('a').forEach(a => {
+                a.setAttribute('target', '_blank');
+                a.setAttribute('rel', 'noopener noreferrer');
+            });
+        }
+
+        // --- Event Listeners ---
+
+        // File Input
+        fileInput.addEventListener('change', (e) => {
+            handleFile(e.target.files[0]);
+        });
+
+        // Drag and Drop (Window)
+        window.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragOverlay.classList.remove('hidden');
+        });
+
+        dragOverlay.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            if (e.target === dragOverlay) {
+                dragOverlay.classList.add('hidden');
+            }
+        });
+
+        dragOverlay.addEventListener('dragover', (e) => {
+            e.preventDefault(); 
+        });
+
+        dragOverlay.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragOverlay.classList.add('hidden');
+            const file = e.dataTransfer.files[0];
+            handleFile(file);
+        });
+
+        // Specific Drop Zone (Click)
+        dropZone.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        // --- Utilities ---
+
+        function showToast(message, type = 'success') {
+            toastMessage.textContent = message;
+            const icon = document.getElementById('toast-icon');
+            
+            if (type === 'error') {
+                icon.className = 'ph ph-warning-circle text-xl text-red-500';
+            } else {
+                icon.className = 'ph ph-check-circle text-xl text-green-400';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // Initialize Marked
+        marked.use({
+            mangle: false,
+            headerIds: false
+        });
+
+    </script>
+</body>
+</html>
